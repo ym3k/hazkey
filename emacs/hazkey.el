@@ -267,7 +267,12 @@ Return non-nil and set `hazkey--process' on success."
                :family 'local
                :service (hazkey--socket-path)
                :coding 'binary
-               :filter #'hazkey--process-filter))
+               :filter #'hazkey--process-filter
+               ;; Don't ask "Active processes exist; kill them and exit
+               ;; anyway?" on quit: this socket connection is ours to drop,
+               ;; and `hazkey--kill-server-process-on-exit' already stops
+               ;; the server itself on exit.
+               :noquery t))
         t)
     (file-error nil)))
 
@@ -285,12 +290,28 @@ the link and race the previous one's response."
             (start-process "hazkey-server-emacs" "*hazkey-server-emacs*"
                             hazkey-server-executable
                             (concat "--instance=" hazkey-server-instance)))
+      ;; Don't ask "Active processes exist; kill them and exit anyway?" on
+      ;; quit: `hazkey--kill-server-process-on-exit' (on `kill-emacs-hook')
+      ;; already shuts this down cleanly, so the question is moot.
+      (set-process-query-on-exit-flag hazkey--server-process nil)
       (let ((attempts 0))
         (while (and (not (hazkey--try-connect)) (< attempts 30))
           (sleep-for 0.1)
           (setq attempts (1+ attempts)))
         (unless (process-live-p hazkey--process)
           (error "hazkey: failed to connect to hazkey-server after starting it"))))))
+
+(defun hazkey--kill-server-process-on-exit ()
+  "Stop our dedicated hazkey-server process when Emacs exits, so it
+doesn't linger as an orphan process (with the dictionary/Zenzai model
+still loaded) after the Emacs session that spawned it is gone.
+
+SIGTERM rather than `delete-process' (which would SIGKILL): the server
+handles SIGTERM by saving learning data before exiting."
+  (when (process-live-p hazkey--server-process)
+    (signal-process hazkey--server-process 'SIGTERM)))
+
+(add-hook 'kill-emacs-hook #'hazkey--kill-server-process-on-exit)
 
 (defun hazkey--encode-uint32-be (n)
   (unibyte-string (logand (ash n -24) #xff) (logand (ash n -16) #xff)
