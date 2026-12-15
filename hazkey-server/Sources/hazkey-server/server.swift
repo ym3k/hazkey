@@ -9,34 +9,48 @@ class HazkeyServer: SocketManagerDelegate {
     private let runtimeDir: URL
     private let socketPath: String
     private let lockFilePath: String
+    private let forceRestart: Bool
+
+    // Parses -r/--replace and --instance=NAME from `arguments`. An instance
+    // name lets multiple independent hazkey-server processes coexist (e.g.
+    // one spawned by fcitx5-hazkey, one dedicated to an Emacs client),
+    // each with its own socket/lock file. Omitting --instance keeps the
+    // exact socket/lock paths used before this flag existed.
+    private static func parseCommandLineArguments(_ arguments: [String]) -> (
+        forceRestart: Bool, instanceName: String?
+    ) {
+        var forceRestart = false
+        var instanceName: String?
+        for arg in arguments {
+            if arg == "-r" || arg == "--replace" {
+                forceRestart = true
+            } else if arg.hasPrefix("--instance=") {
+                instanceName = String(arg.dropFirst("--instance=".count))
+            }
+        }
+        return (forceRestart, instanceName)
+    }
 
     init() {
         let uid = getuid()
+        let (forceRestart, instanceName) = Self.parseCommandLineArguments(CommandLine.arguments)
+        self.forceRestart = forceRestart
+
         self.runtimeDir = URL(
             fileURLWithPath:
                 ProcessInfo.processInfo.environment["XDG_RUNTIME_DIR"]
                 ?? "/tmp/hazkey-runtime-\(uid)", isDirectory: true)
 
-        self.socketPath = "\(runtimeDir.path)/hazkey-server.\(uid).sock"
-        self.lockFilePath = "\(runtimeDir.path)/hazkey-server.\(uid).lock"
+        let instanceSuffix = instanceName.map { ".\($0)" } ?? ""
+        self.socketPath = "\(runtimeDir.path)/hazkey-server.\(uid)\(instanceSuffix).sock"
+        self.lockFilePath = "\(runtimeDir.path)/hazkey-server.\(uid)\(instanceSuffix).lock"
 
         self.processManager = ProcessManager(lockFilePath: lockFilePath)
         self.socketManager = SocketManager(socketPath: socketPath)
         socketManager.delegate = self
     }
 
-    func parseCommandLineArguments() -> Bool {
-        let arguments = CommandLine.arguments
-        for arg in arguments {
-            if arg == "-r" || arg == "--replace" {
-                return true
-            }
-        }
-        return false
-    }
-
     func start() throws {
-        let forceRestart = parseCommandLineArguments()
         if !FileManager.default.fileExists(atPath: runtimeDir.path) {
             try FileManager.default.createDirectory(
                 at: runtimeDir, withIntermediateDirectories: true,
