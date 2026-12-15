@@ -67,3 +67,20 @@ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/hazkey-addon.conf" RENAME hazkey.conf
 
 fcitx5_translate_desktop_file(hazkey-im.conf.in hazkey-im.conf)
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/hazkey-im.conf" RENAME hazkey.conf DESTINATION "${FCITX_INSTALL_PKGDATADIR}/inputmethod")
+
+# mode indicator icons (Japanese / Direct Input status), used via
+# InputMethodEngineV2::subModeIconImpl. Installed as raster PNGs under the
+# same "apps" context/sizes as the main hazkey icon (see
+# hazkey-server/CMakeLists.txt), since not every tray implementation (e.g.
+# quickshell's SystemTray) resolves scalable SVG icons from a "status"
+# context. The scalable SVGs are kept too for icon-theme-aware consumers.
+set(HAZKEY_MODE_ICON_BASENAMES hazkey-mode-hiragana hazkey-mode-direct)
+foreach(_mode_icon ${HAZKEY_MODE_ICON_BASENAMES})
+    install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/../icons/${_mode_icon}.svg
+            DESTINATION ${CMAKE_INSTALL_FULL_DATADIR}/icons/hicolor/scalable/status)
+    foreach(_size 24 32 48 256)
+        install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/../icons/${_mode_icon}_${_size}x${_size}.png
+                RENAME ${_mode_icon}.png
+                DESTINATION ${CMAKE_INSTALL_FULL_DATADIR}/icons/hicolor/${_size}x${_size}/apps)
+    endforeach()
+endforeach()

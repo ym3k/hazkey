@@ -1,6 +1,7 @@
 #ifndef _FCITX5_HAZKEY_HAZKEY_STATE_H_
 #define _FCITX5_HAZKEY_HAZKEY_STATE_H_
 
+#include <fcitx-utils/eventloopinterface.h>
 #include <fcitx/inputcontext.h>
 #include <fcitx/inputpanel.h>
 #include <fcitx/surroundingtext.h>
@@ -26,6 +27,14 @@ class HazkeyState : public InputContextProperty {
     // void loadConfig(std::shared_ptr<HazkeyConfig> &config);
     //  reset to the initial state
     void reset();
+    // true while Direct Input (無変換) is active: keys are passed straight
+    // through to the application instead of being converted.
+    bool isDirectInputMode() const { return isDirectInputMode_; }
+    // switch to Direct Input, committing any in-progress composition first.
+    void enterDirectInputMode();
+    // switch back to Japanese input (ひらがな), e.g. on engine activation or
+    // the Hiragana key.
+    void exitDirectInputMode();
 
    private:
     enum class ConversionMode {
@@ -40,6 +49,10 @@ class HazkeyState : public InputContextProperty {
         PredictWithLivePreedit,
         NonPredictWithFirstPreedit,
     };
+
+    // briefly show the current mode (Japanese/Direct Input) in the aux-up
+    // text near the input cursor, then clear it after a short delay.
+    void showModeChangeTip();
 
     // update surrounding text
     void updateSurroundingText(std::string appendText = "");
@@ -108,7 +121,14 @@ class HazkeyState : public InputContextProperty {
     bool isCursorMoving_ = false;
 
     bool isDirectConversionMode_ = false;
+    // whole-engine Direct Input (無変換/ひらがな key toggle), independent of
+    // isDirectConversionMode_ which is the per-segment raw conversion mode.
+    // Defaults to true so a brand new InputContext (window) starts in Direct
+    // Input until the user explicitly switches to Japanese input.
+    // TODO: make this default configurable.
+    bool isDirectInputMode_ = true;
     int livePreeditIndex_ = -1;
+    std::unique_ptr<EventSourceTime> modeTipTimer_;
     // engine
     HazkeyEngine* engine_;
     // fcitx input context

@@ -1,6 +1,7 @@
 #include "hazkey_engine.h"
 
 #include <fcitx-utils/macros.h>
+#include <fcitx/statusarea.h>
 
 #include "hazkey_server_connector.h"
 #include "hazkey_state.h"
@@ -8,13 +9,48 @@
 
 namespace fcitx {
 
+std::string HazkeyModeAction::shortText(InputContext *ic) const {
+    auto state = ic->propertyFor(engine_->factory());
+    return state->isDirectInputMode() ? _("A") : _("あ");
+}
+
+std::string HazkeyModeAction::icon(InputContext *ic) const {
+    auto state = ic->propertyFor(engine_->factory());
+    return state->isDirectInputMode() ? "hazkey-mode-direct"
+                                       : "hazkey-mode-hiragana";
+}
+
+void HazkeyModeAction::activate(InputContext *ic) {
+    auto state = ic->propertyFor(engine_->factory());
+    if (state->isDirectInputMode()) {
+        state->exitDirectInputMode();
+    } else {
+        state->enterDirectInputMode();
+    }
+    ic->updateUserInterface(UserInterfaceComponent::StatusArea);
+}
+
+std::string HazkeyEngine::subModeIconImpl(const InputMethodEntry &,
+                                          InputContext &ic) {
+    auto state = ic.propertyFor(&factory_);
+    return state->isDirectInputMode() ? "hazkey-mode-direct"
+                                      : "hazkey-mode-hiragana";
+}
+
+std::string HazkeyEngine::subModeLabelImpl(const InputMethodEntry &,
+                                           InputContext &ic) {
+    auto state = ic.propertyFor(&factory_);
+    return state->isDirectInputMode() ? _("A") : _("あ");
+}
+
 HazkeyEngine::HazkeyEngine(Instance *instance)
     : instance_(instance), factory_([this](InputContext &ic) {
           return new HazkeyState(this, &ic);
-      }) {
+      }), modeAction_(this) {
     server_ = HazkeyServerConnector();
 
     instance->inputContextManager().registerProperty("hazkeyState", &factory_);
+    modeAction_.registerAction("hazkey-mode", &instance->userInterfaceManager());
     reloadConfig();
 }
 
@@ -35,8 +71,17 @@ void HazkeyEngine::activate([[maybe_unused]] const InputMethodEntry &entry,
     auto inputContext = event.inputContext();
     auto state = inputContext->propertyFor(&factory_);
     state->reset();
+    // Deliberately not resetting Direct Input mode here: isDirectInputMode_
+    // is per-InputContext state, so this lets each window remember its own
+    // Japanese/Direct mode across focus changes. A brand new InputContext
+    // still starts in Japanese mode (isDirectInputMode_ defaults to false).
+    // StatusGroup::InputMethod is cleared by fcitx5 right before this call,
+    // so the mode indicator must be (re-)added here every time.
+    inputContext->statusArea().addAction(StatusGroup::InputMethod,
+                                         &modeAction_);
     inputContext->updatePreedit();
     inputContext->updateUserInterface(UserInterfaceComponent::InputPanel);
+    inputContext->updateUserInterface(UserInterfaceComponent::StatusArea);
 }
 
 void HazkeyEngine::deactivate([[maybe_unused]] const InputMethodEntry &entry,

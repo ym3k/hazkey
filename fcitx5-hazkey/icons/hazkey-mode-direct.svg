@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg
+   width="500mm"
+   height="500mm"
+   viewBox="0 0 500 500"
+   version="1.1"
+   xmlns="http://www.w3.org/2000/svg">
+  <!-- Direct Input active (IME bypassed). Styled after fcitx5-mozc's mode
+       icons (solid rounded-square badge + bold glyph, no extra artwork)
+       since tray/status icons are rendered very small and need to read at
+       a glance. Uses hazkey's own brand yellow instead of mozc's gray. -->
+  <rect x="20" y="20" width="460" height="460" rx="110" ry="110" fill="#f0db13" />
+  <!-- "A" glyph outline (Noto Sans CJK JP Bold), baked to a static path so
+       no font needs to be installed to render/rasterize this icon. -->
+  <path fill="#1a1a1a" d="M109.86504723346827 410.0H174.64237516869096L197.09851551956814 327.94871794871796H300.310391363023L322.7665317139001 410.0H390.1349527665317L287.7867746288799 90.0H212.2132253711201ZM210.91767881241566 278.2860998650472 220.4183535762483 243.306342780027C229.91902834008096 210.05398110661267 238.98785425101215 173.77867746288797 247.62483130904184 138.79892037786772H249.35222672064776C258.8529014844804 172.914979757085 267.48987854251016 210.05398110661267 277.42240215924426 243.306342780027L286.9230769230769 278.2860998650472Z" />
+</svg>

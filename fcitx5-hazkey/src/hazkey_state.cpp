@@ -1,5 +1,6 @@
 #include "hazkey_state.h"
 
+#include <fcitx-utils/event.h>
 #include <fcitx-utils/key.h>
 #include <fcitx-utils/log.h>
 #include <fcitx/candidatelist.h>
@@ -37,6 +38,35 @@ void HazkeyState::commitPreedit() { preedit_.commitPreedit(); }
 
 void HazkeyState::keyEvent(KeyEvent& event) {
     FCITX_DEBUG() << "HazkeyState keyEvent";
+
+    auto keysym = event.key().sym();
+
+    // Muhenkan (無変換) always switches to Direct Input, and the dedicated
+    // Hiragana key always (re)activates Japanese input, regardless of the
+    // current mode. This mirrors fcitx5-mozc's default keymap and these two
+    // keys are handled here, before everything else, so they work no matter
+    // what state Hazkey is currently in.
+    if (!event.isRelease()) {
+        if (keysym == FcitxKey_Muhenkan) {
+            enterDirectInputMode();
+            setAuxDownText(std::nullopt);
+            ic_->updateUserInterface(UserInterfaceComponent::StatusArea);
+            return event.filterAndAccept();
+        }
+        if (keysym == FcitxKey_Hiragana_Katakana ||
+            keysym == FcitxKey_Hiragana) {
+            exitDirectInputMode();
+            setAuxDownText(std::nullopt);
+            ic_->updateUserInterface(UserInterfaceComponent::StatusArea);
+            return event.filterAndAccept();
+        }
+    }
+
+    if (isDirectInputMode_) {
+        // Direct Input: Hazkey does not touch any other key, let it reach
+        // the application untouched.
+        return event.filter();
+    }
 
     std::string composingText = engine_->server().getComposingText(
         hazkey::commands::GetComposingString_CharType_HIRAGANA,
@@ -147,7 +177,6 @@ void HazkeyState::preeditKeyEvent(
         case FcitxKey_F8:
         case FcitxKey_F9:
         case FcitxKey_F10:
-        case FcitxKey_Muhenkan:
             functionKeyHandler(event);
             break;
         case FcitxKey_Escape:
@@ -559,6 +588,43 @@ void HazkeyState::reset() {
     isCursorMoving_ = false;
     engine_->server().newComposingText();
     ic_->inputPanel().reset();
+}
+
+void HazkeyState::enterDirectInputMode() {
+    if (isDirectInputMode_) {
+        return;
+    }
+    commitPreedit();
+    reset();
+    isDirectInputMode_ = true;
+    showModeChangeTip();
+}
+
+void HazkeyState::exitDirectInputMode() {
+    if (!isDirectInputMode_) {
+        return;
+    }
+    isDirectInputMode_ = false;
+    reset();
+    showModeChangeTip();
+}
+
+void HazkeyState::showModeChangeTip() {
+    Text tip;
+    tip.append(std::string(isDirectInputMode_ ? _("Direct Input")
+                                              : _("Japanese Input")));
+    ic_->inputPanel().setAuxUp(tip);
+    ic_->updatePreedit();
+    ic_->updateUserInterface(UserInterfaceComponent::InputPanel);
+
+    modeTipTimer_ = engine_->instance()->eventLoop().addTimeEvent(
+        CLOCK_MONOTONIC, now(CLOCK_MONOTONIC) + 400000, 0,
+        [this](EventSourceTime *, uint64_t) {
+            ic_->inputPanel().setAuxUp(Text());
+            ic_->updatePreedit();
+            ic_->updateUserInterface(UserInterfaceComponent::InputPanel);
+            return true;
+        });
 }
 
 }  // namespace fcitx
