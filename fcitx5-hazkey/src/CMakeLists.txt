@@ -65,7 +65,16 @@ configure_file(hazkey-addon.conf.in.in hazkey-addon.conf.in @ONLY)
 fcitx5_translate_desktop_file("${CMAKE_CURRENT_BINARY_DIR}/hazkey-addon.conf.in" "hazkey-addon.conf")
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/hazkey-addon.conf" RENAME hazkey.conf DESTINATION "${FCITX_INSTALL_PKGDATADIR}/addon")
 
-fcitx5_translate_desktop_file(hazkey-im.conf.in hazkey-im.conf)
+# Unlike hazkey-addon.conf.in.in above, this file is a single .in (not
+# .in.in), so it needs its own configure_file() pass to substitute
+# @HAZKEY_ICON_NAME@ before fcitx5_translate_desktop_file() (which only
+# merges gettext translations, not CMake @VAR@ substitution). Without this,
+# the installed hazkey.conf's Icon= line was left as the literal string
+# "@HAZKEY_ICON_NAME@", so the input-method selector/menu couldn't resolve
+# an icon for Hazkey (only the addon's own icon, substituted correctly via
+# the two-stage path above, ever worked).
+configure_file(hazkey-im.conf.in hazkey-im-configured.conf.in @ONLY)
+fcitx5_translate_desktop_file("${CMAKE_CURRENT_BINARY_DIR}/hazkey-im-configured.conf.in" "hazkey-im.conf")
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/hazkey-im.conf" RENAME hazkey.conf DESTINATION "${FCITX_INSTALL_PKGDATADIR}/inputmethod")
 
 # mode indicator icons (Japanese / Direct Input status), used via
